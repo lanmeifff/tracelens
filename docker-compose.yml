@@ -1,0 +1,14 @@
+services:
+  tracelens:
+    build: .
+    image: tracelens:local
+    container_name: tracelens
+    ports:
+      - "8000:8000"
+    environment:
+      TRACELENS_DB_URL: sqlite:////app/data/tracelens.db
+      TRACELENS_API_KEY: tl_demo_key
+      TRACELENS_PROVIDER: mock
+    volumes:
+      - ./data:/app/data
+    restart: unless-stopped
