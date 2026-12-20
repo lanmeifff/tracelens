@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}Evals{% endblock %}
+{% block heading %}评测运行{% endblock %}
+{% block subheading %}用数据集回归 Prompt 改版：并发执行、指标聚合、回归门禁。provider 默认 mock（simulated）。{% endblock %}
+{% block actions %}
+<a class="btn" href="/compare">对比 Run</a>
+<a class="btn btn-primary" href="/prompts">Prompt 版本</a>
+{% endblock %}
+
+{% block content %}
+{% if runs %}
+<section class="card">
+  <div class="card-head">
+    <h2>Run 列表</h2>
+    <span class="hint">共 {{ runs|length }} 次 · 通过率差异来自真实评测执行</span>
+  </div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Run</th><th>Dataset</th><th>Prompt</th><th>Provider</th>
+            <th>Pass rate</th><th class="numeric">Cases</th><th class="numeric">P95</th>
+            <th class="numeric">Cost</th><th>状态</th><th>开始时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for run in runs %}
+          <tr>
+            <td><a class="row-link" href="/evals/{{ run.id }}">#{{ run.id }}</a></td>
+            <td class="text-sm">{{ run.dataset or '—' }}</td>
+            <td class="text-sm">{{ run.prompt or '—' }} <span class="muted">v{{ run.prompt_version or '—' }}</span></td>
+            <td>
+              <span class="badge {% if run.provider == 'mock' %}badge-muted{% else %}badge-accent{% endif %}">{{ run.provider_label }}</span>
+            </td>
+            <td>
+              <span class="rate">
+                <span class="num">{{ run.pass_rate|pct }}</span>
+                <span class="bar-track"><span class="bar-fill {% if run.pass_rate >= 0.8 %}pass{% else %}fail{% endif %}" style="width: {{ (run.pass_rate * 100)|round(1) }}%"></span></span>
+              </span>
+            </td>
+            <td class="numeric">{{ run.passed_cases }}/{{ run.total_cases }}</td>
+            <td class="numeric">{{ run.p95_latency_ms|ms }}</td>
+            <td class="numeric">{{ run.total_cost_usd|usd }}</td>
+            <td>{{ status_badge(run.status) }}</td>
+            <td class="muted nowrap">{{ run.started_at|ago }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+{% if trend|length > 1 %}
+<section class="card mt-16">
+  <div class="card-head"><h2>Pass rate 趋势</h2><span class="hint">最近 {{ trend|length }} 次完成的 run</span></div>
+  <div class="card-body">
+    <div class="spark">
+      {% for item in trend %}
+      <div class="col" title="run #{{ item.id }} · {{ item.pass_rate|pct }}">
+        <span class="val">{{ item.pass_rate|pct }}</span>
+        <div class="stacked"><span class="bar {% if item.pass_rate >= 0.8 %}pass{% endif %}" style="height: {{ [6, (item.pass_rate * 100)|int]|max }}px"></span></div>
+        <span class="lbl">#{{ item.id }}</span>
+      </div>
+      {% endfor %}
+    </div>
+  </div>
+</section>
+{% endif %}
+
+{% else %}
+<section class="card">
+  <div class="empty">
+    <div class="glyph">◈</div>
+    <h3>还没有评测 run</h3>
+    <p>seed 演示数据会自动跑 v1 / v2 / v3 三次真实评测；也可以使用 CLI 或 API 发起新的 run。</p>
+    <div class="code-block">
+      <code>tracelens demo seed</code>
+      <code>tracelens eval run --dataset support_tickets --prompt support-triage --version 3 --min-pass-rate 0.8</code>
+    </div>
+  </div>
+</section>
+{% endif %}
+
+<div class="grid-2 mt-16">
+  <section class="card">
+    <div class="card-head"><h2>数据集</h2><span class="hint">dem</span></div>
+    <div class="card-body tight">
+      {% if datasets %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead><tr><th>Dataset</th><th class="numeric">Cases</th><th>说明</th></tr></thead>
+          <tbody>
+            {% for dataset in datasets %}
+            <tr>
+              <td class="strong">{{ dataset.name }}</td>
+              <td class="numeric">{{ dataset.case_count }}</td>
+              <td class="muted text-sm">{{ dataset.description }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty" style="padding:30px"><p class="muted">还没有数据集。</p></div>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>如何触发一次评测</h2><span class="hint">CLI 与 Web 共用 service 层</span></div>
+    <div class="card-body">
+      <pre class="code light"># 达标退出 0，不达标退出 1（适合 CI）
+tracelens eval run \
+  --dataset support_tickets \
+  --prompt support-triage \
+  --version 3 \
+  --provider mock \
+  --min-pass-rate 0.8
+
+# 与历史 run 对比，要求不低于 baseline（容差 0.02）
+tracelens eval run --version 3 --baseline 1
+
+# 对比两次 run
+tracelens eval compare --base 1 --candidate 2</pre>
+      <p class="muted text-sm mt-16">也可以调用 <code class="inline-code">POST /api/evals</code> 启动评测，返回 run 详情与逐用例明细。</p>
+    </div>
+  </section>
+</div>
+{% endblock %}

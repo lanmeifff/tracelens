@@ -1,0 +1,125 @@
+{% extends "base.html" %}
+{% block title %}Prompts{% endblock %}
+{% block heading %}Prompt 版本{% endblock %}
+{% block subheading %}管理模板版本、查看当前内容与两版本 unified diff；评测绑定具体 PromptVersion。{% endblock %}
+{% block actions %}
+<a class="btn" href="/evals">← 返回 Evals</a>
+{% endblock %}
+
+{% block content %}
+{% if templates %}
+<div class="grid-2" style="grid-template-columns: 300px minmax(0, 1fr)">
+  <div class="stack">
+    <section class="card">
+      <div class="card-head"><h2>模板</h2><span class="hint">{{ templates|length }} 个</span></div>
+      <div class="card-body tight">
+        <div class="nav" style="padding: 8px">
+          {% for item in templates %}
+          <a class="nav-item {% if template and item.id == template.id %}active{% endif %}" href="/prompts?template={{ item.id }}" style="color: var(--text); background: {% if template and item.id == template.id %}var(--accent-soft){% else %}transparent{% endif %}">
+            <span class="ico" style="color: var(--accent)">❖</span>
+            <span style="flex:1; min-width:0; overflow:hidden; text-overflow:ellipsis; white-space:nowrap">{{ item.name }}</span>
+            <span class="badge badge-muted">v{{ item.active_version or '—' }}</span>
+          </a>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>版本</h2><span class="hint">{{ template.version_count }} 个</span></div>
+      <div class="card-body">
+        {% if template.description %}<p class="muted text-sm" style="margin-top:0">{{ template.description }}</p>{% endif %}
+        <div class="stack" style="gap: 10px">
+          {% for version in template.versions %}
+          <div style="display:flex; align-items:center; gap: 9px; flex-wrap: wrap">
+            <span class="version-pill {% if version.is_active %}active{% endif %}">v{{ version.version }}</span>
+            {% if version.is_active %}<span class="badge badge-pass">active</span>{% endif %}
+            {% if diff and diff.base and diff.base.version == version.version %}<span class="badge badge-muted">diff base</span>{% endif %}
+            {% if diff and diff.candidate and diff.candidate.version == version.version %}<span class="badge badge-accent">diff candidate</span>{% endif %}
+            <span class="muted text-sm" style="flex:1; min-width: 120px">{{ version.notes }}</span>
+            <a class="btn sm ghost" href="/prompts?template={{ template.id }}&amp;base={{ version.version }}&amp;cand={{ version.version }}">查看</a>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>变量</h2><span class="hint">模板占位符</span></div>
+      <div class="card-body">
+        {% if template.active_version %}
+        {% set active = template.versions|selectattr('is_active')|first %}
+        {% if active.variables %}
+        <div class="chip-list">{% for variable in active.variables %}<span class="chip">{{ '{{ ' }}{{ variable }}{{ ' }}' }}</span>{% endfor %}</div>
+        {% else %}<p class="muted text-sm">没有变量。</p>{% endif %}
+        {% else %}<p class="muted text-sm">还没有激活版本。</p>{% endif %}
+      </div>
+    </section>
+  </div>
+
+  <div class="stack">
+    <section class="card">
+      <div class="card-head">
+        <h2>{{ template.name }}</h2>
+        <span class="hint">active v{{ template.active_version or '—' }}</span>
+      </div>
+      <form class="filters" method="get" action="/prompts">
+        <input type="hidden" name="template" value="{{ template.id }}">
+        <label class="field">Base
+          <select name="base">
+            {% for version in template.versions %}
+            <option value="{{ version.version }}" {% if diff and diff.base.version == version.version %}selected{% endif %}>v{{ version.version }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <label class="field">Candidate
+          <select name="cand">
+            {% for version in template.versions %}
+            <option value="{{ version.version }}" {% if diff and diff.candidate.version == version.version %}selected{% endif %}>v{{ version.version }}</option>
+            {% endfor %}
+          </select>
+        </label>
+        <button class="btn btn-primary" type="submit">查看 diff</button>
+        <span class="spacer"></span>
+        <span class="hint muted text-sm">服务端 difflib.unified_diff</span>
+      </form>
+      <div class="card-body">
+        <p class="panel-label">Candidate v{{ diff.candidate.version }} 内容</p>
+        <pre class="code light tall">{{ diff.candidate.content }}</pre>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Unified diff</h2>
+        <span class="hint">v{{ diff.base.version }} → v{{ diff.candidate.version }} · +{{ diff.additions }} / -{{ diff.removals }}</span>
+      </div>
+      {% if diff.lines %}
+      <div class="diff">
+        {% for line in diff.lines %}
+        <div class="diff-line diff-{{ line.kind }}">
+          <span class="ln">{{ loop.index }}</span>
+          <span class="tx">{{ line.text if line.text else ' ' }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <div class="empty" style="padding: 36px">
+        <h3>两个版本内容相同</h3>
+        <p>选择不同的 base / candidate 版本查看差异。</p>
+      </div>
+      {% endif %}
+    </section>
+  </div>
+</div>
+{% else %}
+<section class="card">
+  <div class="empty">
+    <div class="glyph">❖</div>
+    <h3>还没有 Prompt 模板</h3>
+    <p>seed 演示数据会创建 support-triage 的三个版本（v1 无 schema / v2 加 schema 与 few-shot / v3 加边界规则）。</p>
+    <div class="code-block"><code>tracelens demo seed</code></div>
+  </div>
+</section>
+{% endif %}
+{% endblock %}

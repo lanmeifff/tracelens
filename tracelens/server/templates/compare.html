@@ -1,0 +1,132 @@
+{% extends "base.html" %}
+{% from "macros.html" import pass_badge %}
+{% block title %}Compare{% endblock %}
+{% block heading %}Run 对比{% endblock %}
+{% block subheading %}对比两次评测：通过率差、提升 / 退化用例、逐 case 输出 diff、延迟与成本变化。{% endblock %}
+{% block actions %}
+<a class="btn" href="/evals">← 返回 Evals</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="filters" method="get" action="/compare">
+    <label class="field">Base
+      <select name="base" aria-label="base run">
+        {% for run in runs %}
+        <option value="{{ run.id }}" {% if base_id == run.id %}selected{% endif %}>#{{ run.id }} · {{ run.prompt or '' }} v{{ run.prompt_version or '—' }} · {{ run.pass_rate|pct }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label class="field">Candidate
+      <select name="cand" aria-label="candidate run">
+        {% for run in runs %}
+        <option value="{{ run.id }}" {% if cand_id == run.id %}selected{% endif %}>#{{ run.id }} · {{ run.prompt or '' }} v{{ run.prompt_version or '—' }} · {{ run.pass_rate|pct }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button class="btn btn-primary" type="submit">对比</button>
+    <span class="spacer"></span>
+    <span class="hint muted text-sm">{{ runs|length }} 次完成的 run 可选</span>
+  </form>
+
+  {% if comparison %}
+  <div class="card-body">
+    <div class="kpi-grid" style="margin-bottom: 0">
+      <div class="kpi good">
+        <span class="kpi-accent"></span>
+        <div class="kpi-label">Pass rate 变化</div>
+        <div class="kpi-value">{{ '%+.1f'|format(comparison.pass_rate_delta * 100) }}<small>pts</small></div>
+        <div class="kpi-meta">{{ comparison.base.pass_rate|pct }} → {{ comparison.candidate.pass_rate|pct }}</div>
+      </div>
+      <div class="kpi">
+        <span class="kpi-accent"></span>
+        <div class="kpi-label">提升用例</div>
+        <div class="kpi-value">{{ comparison.counts.improved }}</div>
+        <div class="kpi-meta">fail → pass</div>
+      </div>
+      <div class="kpi cost">
+        <span class="kpi-accent"></span>
+        <div class="kpi-label">退化用例</div>
+        <div class="kpi-value">{{ comparison.counts.degraded }}</div>
+        <div class="kpi-meta">pass → fail</div>
+      </div>
+      <div class="kpi alt">
+        <span class="kpi-accent"></span>
+        <div class="kpi-label">延迟 / 成本变化</div>
+        <div class="kpi-value" style="font-size: 20px">{{ '%+.0f'|format(comparison.avg_latency_delta_ms) }}<small>ms avg</small></div>
+        <div class="kpi-meta">{{ '%+.6f'|format(comparison.cost_delta_usd) }} USD · P95 {{ '%+.0f'|format(comparison.p95_latency_delta_ms) }} ms</div>
+      </div>
+    </div>
+  </div>
+
+  {% if comparison.improved %}
+  <div class="section-title"><h2>提升的用例（{{ comparison.counts.improved }}）</h2><span class="hint">candidate 修复了 base 的失败</span></div>
+  {% for entry in comparison.improved %}
+  <div class="case-card">
+    <div class="case-head">
+      <span class="strong">Case #{{ entry.case_id }}</span>
+      <span class="text-sm muted">score {{ '%.2f'|format(entry.base_score) }} → {{ '%.2f'|format(entry.cand_score) }}</span>
+    </div>
+    <div class="case-input">{{ entry.input|json }}</div>
+    <div class="compare-cols">
+      <div>
+        <h4>Base #{{ comparison.base.id }} · {{ pass_badge(entry.base_passed) }}</h4>
+        <pre class="code light">{{ entry.base_output|json }}</pre>
+      </div>
+      <div>
+        <h4>Candidate #{{ comparison.candidate.id }} · {{ pass_badge(entry.cand_passed) }}</h4>
+        <pre class="code light">{{ entry.cand_output|json }}</pre>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if comparison.degraded %}
+  <div class="section-title"><h2>退化的用例（{{ comparison.counts.degraded }}）</h2><span class="hint">需要人工复盘</span></div>
+  {% for entry in comparison.degraded %}
+  <div class="case-card">
+    <div class="case-head">
+      <span class="strong">Case #{{ entry.case_id }}</span>
+      <span class="text-sm muted">score {{ '%.2f'|format(entry.base_score) }} → {{ '%.2f'|format(entry.cand_score) }}</span>
+    </div>
+    <div class="case-input">{{ entry.input|json }}</div>
+    <div class="compare-cols">
+      <div>
+        <h4>Base #{{ comparison.base.id }} · {{ pass_badge(entry.base_passed) }}</h4>
+        <pre class="code light">{{ entry.base_output|json }}</pre>
+      </div>
+      <div>
+        <h4>Candidate #{{ comparison.candidate.id }} · {{ pass_badge(entry.cand_passed) }}</h4>
+        <pre class="code light">{{ entry.cand_output|json }}</pre>
+      </div>
+    </div>
+  </div>
+  {% endfor %}
+  {% endif %}
+
+  {% if not comparison.improved and not comparison.degraded %}
+  <div class="empty" style="padding: 44px">
+    <h3>两轮结果一致</h3>
+    <p>没有提升或退化的用例，共 {{ comparison.counts.unchanged }} 个用例保持不变。</p>
+  </div>
+  {% endif %}
+
+  <div class="legend">
+    <span class="item">Base #{{ comparison.base.id }}: {{ comparison.base.passed_cases }}/{{ comparison.base.total_cases }} · {{ comparison.base.pass_rate|pct }}</span>
+    <span class="item">Candidate #{{ comparison.candidate.id }}: {{ comparison.candidate.passed_cases }}/{{ comparison.candidate.total_cases }} · {{ comparison.candidate.pass_rate|pct }}</span>
+    <span class="item">未变化 {{ comparison.counts.unchanged }}</span>
+  </div>
+  {% else %}
+  <div class="empty">
+    <div class="glyph">⇄</div>
+    <h3>需要至少两次完成的评测</h3>
+    <p>先运行两次评测（例如 Prompt v2 与 v3），再回来对比改版效果。</p>
+    <div class="code-block">
+      <code>tracelens demo seed</code>
+      <code>tracelens eval run --version 3</code>
+    </div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

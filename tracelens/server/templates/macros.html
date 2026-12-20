@@ -1,0 +1,21 @@
+{% macro status_badge(status) -%}
+{%- if status in ('ok', 'completed', 'success') -%}
+<span class="badge badge-pass">success</span>
+{%- elif status in ('error', 'failed') -%}
+<span class="badge badge-fail">error</span>
+{%- elif status in ('running', 'pending') -%}
+<span class="badge badge-running">running</span>
+{%- else -%}
+<span class="badge badge-muted">{{ status }}</span>
+{%- endif -%}
+{%- endmacro %}
+
+{% macro pass_badge(passed) -%}
+{%- if passed -%}<span class="badge badge-pass">pass</span>{%- else -%}<span class="badge badge-fail">fail</span>{%- endif -%}
+{%- endmacro %}
+
+{% macro delta_badge(value) -%}
+{%- if value is not none -%}
+<span class="delta {{ 'up' if value >= 0 else 'down' }}">{{ '%+.1f'|format(value * 100) }} pts</span>
+{%- endif -%}
+{%- endmacro %}

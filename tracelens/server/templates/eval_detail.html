@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge, pass_badge, delta_badge %}
+{% block title %}Eval Run #{{ run.id }}{% endblock %}
+{% block breadcrumb %}<a href="/evals">Evals</a><span>/</span><span>#{{ run.id }}</span>{% endblock %}
+{% block heading %}评测 Run #{{ run.id }}{% endblock %}
+{% block subheading %}{{ run.dataset or 'dataset' }} · {{ run.prompt or 'prompt' }} v{{ run.prompt_version or '—' }} · provider {{ run.provider_label }}{% endblock %}
+{% block actions %}
+<a class="btn" href="/evals">← 返回列表</a>
+{% if baseline %}<a class="btn" href="/compare?base={{ baseline.id }}&amp;cand={{ run.id }}">与 #{{ baseline.id }} 对比</a>{% endif %}
+{% endblock %}
+
+{% block content %}
+<div class="kpi-grid">
+  <div class="kpi good">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">Pass rate</div>
+    <div class="kpi-value">{{ run.pass_rate|pct }}</div>
+    <div class="kpi-meta">
+      {{ delta_badge(pass_rate_delta) }}
+      <span>{{ run.passed_cases }}/{{ run.total_cases }} cases · 阈值 {{ threshold|pct }}</span>
+    </div>
+  </div>
+  <div class="kpi">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">延迟</div>
+    <div class="kpi-value">{{ run.p95_latency_ms|ms }}<small>p95</small></div>
+    <div class="kpi-meta">平均 {{ run.avg_latency_ms|ms }}</div>
+  </div>
+  <div class="kpi alt">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">总成本</div>
+    <div class="kpi-value">{{ run.total_cost_usd|usd }}</div>
+    <div class="kpi-meta">按 token 估算 · {{ run.total_cases }} 次调用</div>
+  </div>
+  <div class="kpi cost">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">状态</div>
+    <div class="kpi-value" style="font-size: 20px; padding-top: 6px">{{ status_badge(run.status) }}</div>
+    <div class="kpi-meta">{{ run.started_at|dt }}</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head"><h2>指标通过率</h2><span class="hint">每指标独立统计</span></div>
+    <div class="card-body">
+      {% if metric_stats %}
+      <div class="metric-list">
+        {% for name, stat in metric_stats.items() %}
+        <div class="metric">
+          <span class="name">{{ name }}</span>
+          <span class="bar-track"><span class="bar-fill {% if stat.metric_pass_rate >= 0.8 %}pass{% else %}warn{% endif %}" style="width: {{ (stat.metric_pass_rate * 100)|round(1) }}%"></span></span>
+          <span class="val">{{ stat.metric_pass_rate|pct }} · avg {{ '%.2f'|format(stat.avg_score) }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted text-sm">没有指标数据。</p>
+      {% endif %}
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>配置</h2><span class="hint">可复现</span></div>
+    <div class="card-body">
+      <pre class="code light">{{ run.config|json }}</pre>
+    </div>
+  </section>
+</div>
+
+<section class="card mt-16">
+  <div class="card-head">
+    <h2>失败用例</h2>
+    <span class="hint">{{ failed|length }} 个未通过 · 阈值 {{ threshold|pct }}</span>
+  </div>
+  {% if failed %}
+  <div class="card-body">
+    {% for case in failed %}
+    <div class="case-card">
+      <div class="case-head">
+        <span class="strong">Case #{{ case.case_id }} · {{ pass_badge(case.passed) }}</span>
+        <span class="text-sm muted">score {{ '%.2f'|format(case.score) }} · {{ case.latency_ms|ms }}</span>
+      </div>
+      <div class="case-input">{{ case.input|json }}</div>
+      {% if case.error %}<div class="alert error" style="margin-bottom: 10px">{{ case.error }}</div>{% endif %}
+      {% if case.judge_reason %}<div class="alert info" style="margin-bottom: 10px">judge: {{ case.judge_reason }}</div>{% endif %}
+      <div class="compare-cols">
+        <div>
+          <h4>Expected</h4>
+          <pre class="code light">{{ case.expected|json }}</pre>
+        </div>
+        <div>
+          <h4>Actual output</h4>
+          <pre class="code light">{{ case.output|json }}</pre>
+        </div>
+      </div>
+      {% if case.metrics %}
+      <div class="chip-list" style="margin-top: 10px">
+        {% for metric in case.metrics %}
+        <span class="chip">{{ metric.name }} · {{ '%.2f'|format(metric.score) }}</span>
+        {% endfor %}
+      </div>
+      {% endif %}
+    </div>
+    {% endfor %}
+  </div>
+  {% else %}
+  <div class="empty" style="padding: 36px">
+    <h3>全部用例通过 🎉</h3>
+    <p>这轮评测没有失败用例。可以用更严格的阈值或边界数据集继续压测。</p>
+  </div>
+  {% endif %}
+</section>
+
+<section class="card mt-16">
+  <div class="card-head"><h2>全部用例</h2><span class="hint">{{ results|length }} 条结果</span></div>
+  <div class="card-body tight">
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr><th>Case</th><th>结果</th><th class="numeric">Score</th><th class="numeric">Latency</th><th class="numeric">Cost</th><th>Judge / 错误</th></tr>
+        </thead>
+        <tbody>
+          {% for result in results %}
+          <tr>
+            <td class="mono">#{{ result.case_id }}</td>
+            <td>{{ pass_badge(result.passed) }}</td>
+            <td class="numeric">{{ '%.2f'|format(result.score) }}</td>
+            <td class="numeric">{{ result.latency_ms|ms }}</td>
+            <td class="numeric">{{ result.cost_usd|usd }}</td>
+            <td class="muted text-sm truncate">{{ result.judge_reason or result.error or '—' }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+{% endblock %}

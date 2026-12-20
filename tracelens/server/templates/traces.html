@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}Traces{% endblock %}
+{% block heading %}Traces{% endblock %}
+{% block subheading %}每条 trace 是一次端到端 LLM 调用链，点开查看 span 瀑布流、token 与成本。{% endblock %}
+{% block actions %}
+<a class="btn" href="/">概览</a>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <form class="filters" method="get" action="/traces">
+    <input type="search" name="q" value="{{ q }}" placeholder="搜索 trace 名称 / 输入 / 输出…" aria-label="搜索 trace">
+    <select name="status" aria-label="状态">
+      <option value="">全部状态</option>
+      <option value="ok" {% if status == 'ok' %}selected{% endif %}>success</option>
+      <option value="error" {% if status == 'error' %}selected{% endif %}>error</option>
+    </select>
+    <select name="limit" aria-label="条数">
+      {% for option in [20, 50, 100, 200] %}
+      <option value="{{ option }}" {% if limit == option %}selected{% endif %}>最近 {{ option }} 条</option>
+      {% endfor %}
+    </select>
+    <button class="btn btn-primary" type="submit">筛选</button>
+    {% if q or status %}<a class="btn ghost" href="/traces">重置</a>{% endif %}
+    <span class="spacer"></span>
+    <span class="hint muted text-sm">共 {{ total }} 条 · 当前显示 {{ traces|length }} 条</span>
+  </form>
+
+  {% if traces %}
+  {% set max_lat = (traces|map(attribute='latency_ms')|max) or 1 %}
+  <div class="table-wrap">
+    <table class="data">
+      <thead>
+        <tr>
+          <th>Trace</th><th>状态</th><th>耗时</th><th class="numeric">Spans</th>
+          <th>模型</th><th class="numeric">成本</th><th>开始时间</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for trace in traces %}
+        <tr>
+          <td>
+            <a class="row-link" href="/traces/{{ trace.id }}">{{ trace.name }}</a>
+            <div class="muted text-sm truncate">{{ trace.input_preview }}</div>
+          </td>
+          <td>{{ status_badge(trace.status) }}</td>
+          <td>
+            <span class="latency">
+              <span class="bar-track"><span class="bar-fill {% if trace.status == 'error' %}fail{% endif %}" style="width: {{ (trace.latency_ms / max_lat * 100)|round(1) }}%"></span></span>
+              <span>{{ trace.latency_ms|ms }}</span>
+            </span>
+          </td>
+          <td class="numeric">{{ trace.span_count }}</td>
+          <td class="mono text-sm">{{ trace.model or '—' }}</td>
+          <td class="numeric">{{ trace.cost_usd|usd }}</td>
+          <td class="muted nowrap">{{ trace.started_at|dt }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  {% elif total == 0 %}
+  <div class="empty">
+    <div class="glyph">≡</div>
+    <h3>还没有 trace</h3>
+    <p>运行 SDK 示例，或者先 seed 演示数据。默认 provider 为 mock，上报失败不会影响业务逻辑。</p>
+    <div class="code-block">
+      <code>python examples/demo_support_agent.py</code>
+      <code>tracelens demo seed</code>
+    </div>
+  </div>
+  {% else %}
+  <div class="empty">
+    <div class="glyph">∅</div>
+    <h3>没有匹配的 trace</h3>
+    <p>试试更换关键词或状态筛选条件。</p>
+    <div class="actions"><a class="btn" href="/traces">清空筛选</a></div>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}

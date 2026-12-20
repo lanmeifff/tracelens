@@ -1,0 +1,176 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge, delta_badge, pass_badge %}
+{% block title %}概览{% endblock %}
+{% block heading %}概览{% endblock %}
+{% block subheading %}最近 Trace、评测回归与成本概览。demo 数据由 mock provider 离线跑出。{% endblock %}
+{% block actions %}
+<a class="btn" href="/traces">查看 Traces</a>
+<a class="btn btn-primary" href="/evals">评测运行</a>
+{% endblock %}
+
+{% block content %}
+{% if data.trace_count == 0 and data.eval_run_count == 0 %}
+<section class="card">
+  <div class="empty">
+    <div class="glyph">TL</div>
+    <h3>还没有数据</h3>
+    <p>运行一次 seed 生成 demo 项目、36 条评测用例、3 个 Prompt 版本、3 次真实评测和 24 条 trace。</p>
+    <div class="code-block">
+      <code>tracelens demo seed</code>
+      <code>tracelens serve --port 8000</code>
+    </div>
+    <p class="muted text-sm mt-16">也可以运行 <code class="inline-code">python examples/demo_support_agent.py</code> 通过 SDK 上报真实调用链。</p>
+  </div>
+</section>
+{% else %}
+<div class="kpi-grid">
+  <div class="kpi">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">Traces</div>
+    <div class="kpi-value">{{ data.trace_count|num }}</div>
+    <div class="kpi-meta">{{ data.span_count|num }} spans · {{ data.prompt_count }} prompts</div>
+  </div>
+  <div class="kpi alt">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">Eval Runs</div>
+    <div class="kpi-value">{{ data.eval_run_count|num }}</div>
+    <div class="kpi-meta">{{ data.dataset_count }} dataset · {{ data.dataset_count }} 个评测集</div>
+  </div>
+  <div class="kpi good">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">最近通过率</div>
+    {% if data.latest_run %}
+    <div class="kpi-value">{{ data.latest_run.pass_rate|pct }}</div>
+    <div class="kpi-meta">
+      {{ delta_badge(data.pass_rate_delta) }}
+      <span>run #{{ data.latest_run.id }} · {{ data.latest_run.passed_cases }}/{{ data.latest_run.total_cases }} cases</span>
+    </div>
+    {% else %}
+    <div class="kpi-value">—</div>
+    <div class="kpi-meta">还没有完成的评测</div>
+    {% endif %}
+  </div>
+  <div class="kpi cost">
+    <span class="kpi-accent"></span>
+    <div class="kpi-label">累计成本</div>
+    <div class="kpi-value">{{ data.total_cost|usd }}</div>
+    <div class="kpi-meta">trace 调用 + 评测调用（按 token 估算）</div>
+  </div>
+</div>
+
+<div class="grid-2">
+  <section class="card">
+    <div class="card-head">
+      <h2>通过率趋势</h2>
+      <span class="hint">按 run 时间排序</span>
+    </div>
+    <div class="card-body">
+      {% if data.pass_rate_trend %}
+      <div class="spark">
+        {% for item in data.pass_rate_trend %}
+        <div class="col" title="run #{{ item.id }} · {{ item.pass_rate|pct }}">
+          <span class="val">{{ item.pass_rate|pct }}</span>
+          <div class="stacked">
+            <span class="bar {% if item.pass_rate >= 0.8 %}pass{% endif %}" style="height: {{ [6, (item.pass_rate * 100)|int]|max }}px"></span>
+          </div>
+          <span class="lbl">#{{ item.id }}</span>
+        </div>
+        {% endfor %}
+      </div>
+      {% else %}
+      <p class="muted text-sm">还没有完成的评测 run。</p>
+      {% endif %}
+    </div>
+    <div class="legend">
+      <span class="item"><span class="swatch" style="background:#0f8a5f"></span>pass rate ≥ 80%</span>
+      <span class="item"><span class="swatch" style="background:#818cf8"></span>其他 run</span>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>最近评测</h2>
+      <a class="hint" href="/evals">全部 →</a>
+    </div>
+    <div class="card-body tight">
+      {% if data.recent_runs %}
+      <div class="table-wrap">
+        <table class="data">
+          <thead>
+            <tr><th>Run</th><th>Prompt</th><th>通过率</th><th class="numeric">P95</th><th>状态</th></tr>
+          </thead>
+          <tbody>
+            {% for run in data.recent_runs %}
+            <tr>
+              <td><a class="row-link" href="/evals/{{ run.id }}">#{{ run.id }}</a></td>
+              <td class="muted text-sm">{{ run.prompt or '—' }} v{{ run.prompt_version or '—' }}</td>
+              <td>
+                <span class="rate">
+                  <span class="num">{{ run.pass_rate|pct }}</span>
+                  <span class="bar-track"><span class="bar-fill {% if run.pass_rate >= 0.8 %}pass{% else %}fail{% endif %}" style="width: {{ (run.pass_rate * 100)|round(1) }}%"></span></span>
+                </span>
+              </td>
+              <td class="numeric">{{ run.p95_latency_ms|ms }}</td>
+              <td>{{ status_badge(run.status) }}</td>
+            </tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+      {% else %}
+      <div class="empty" style="padding:34px 18px">
+        <p class="muted">还没有评测 run。运行 <code class="inline-code">tracelens eval run</code> 或 seed 演示数据。</p>
+      </div>
+      {% endif %}
+    </div>
+  </section>
+</div>
+
+<section class="card mt-16">
+  <div class="card-head">
+    <h2>最近 Trace</h2>
+    <a class="hint" href="/traces">全部 →</a>
+  </div>
+  <div class="card-body tight">
+    {% if data.recent_traces %}
+    {% set max_lat = (data.recent_traces|map(attribute='latency_ms')|max) or 1 %}
+    <div class="table-wrap">
+      <table class="data">
+        <thead>
+          <tr>
+            <th>Trace</th><th>状态</th><th>耗时</th><th class="numeric">Spans</th>
+            <th class="numeric">Tokens</th><th class="numeric">成本</th><th>时间</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for trace in data.recent_traces %}
+          <tr>
+            <td>
+              <a class="row-link" href="/traces/{{ trace.id }}">{{ trace.name }}</a>
+              <div class="muted text-sm truncate">{{ trace.input_preview }}</div>
+            </td>
+            <td>{{ status_badge(trace.status) }}</td>
+            <td>
+              <span class="latency">
+                <span class="bar-track"><span class="bar-fill {% if trace.status == 'error' %}fail{% endif %}" style="width: {{ (trace.latency_ms / max_lat * 100)|round(1) }}%"></span></span>
+                <span>{{ trace.latency_ms|ms }}</span>
+              </span>
+            </td>
+            <td class="numeric">{{ trace.span_count }}</td>
+            <td class="numeric">{{ trace.total_tokens|num }}</td>
+            <td class="numeric">{{ trace.cost_usd|usd }}</td>
+            <td class="muted nowrap">{{ trace.started_at|ago }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% else %}
+    <div class="empty" style="padding:34px 18px">
+      <p class="muted">还没有 trace。运行 <code class="inline-code">python examples/demo_support_agent.py</code> 上报一条。</p>
+    </div>
+    {% endif %}
+  </div>
+</section>
+{% endif %}
+{% endblock %}

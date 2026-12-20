@@ -1,0 +1,109 @@
+{% extends "base.html" %}
+{% from "macros.html" import status_badge %}
+{% block title %}{{ trace.name }} · Trace{% endblock %}
+{% block breadcrumb %}<a href="/traces">Traces</a><span>/</span><span>{{ trace.id[:10] }}…</span>{% endblock %}
+{% block heading %}{{ trace.name }}{% endblock %}
+{% block subheading %}Trace 详情 · span 瀑布流按父子和耗时展示，点击任意 span 展开输入 / 输出 / 用量。{% endblock %}
+{% block actions %}
+<a class="btn" href="/traces">← 返回列表</a>
+<button class="btn" type="button" data-copy="{{ trace.id }}">复制 trace id</button>
+{% endblock %}
+
+{% block content %}
+<section class="card">
+  <div class="card-body">
+    <div class="meta-grid">
+      <div class="meta-item"><div class="k">Status</div><div class="v">{{ status_badge(trace.status) }}</div></div>
+      <div class="meta-item"><div class="k">Latency</div><div class="v">{{ trace.latency_ms|ms }}</div></div>
+      <div class="meta-item"><div class="k">Spans</div><div class="v">{{ trace.spans|length }}</div></div>
+      <div class="meta-item"><div class="k">Model</div><div class="v mono">{{ trace.model or '—' }}</div></div>
+      <div class="meta-item"><div class="k">Tokens</div><div class="v">{{ trace.total_tokens|num }}</div></div>
+      <div class="meta-item"><div class="k">Cost</div><div class="v">{{ trace.cost_usd|usd }}</div></div>
+      <div class="meta-item"><div class="k">Started</div><div class="v">{{ trace.started_at|dt }}</div></div>
+      <div class="meta-item"><div class="k">Trace ID</div><div class="v mono text-sm">{{ trace.id }}</div></div>
+    </div>
+    {% if trace.tags %}
+    <div class="mt-16 chip-list">
+      {% for tag in trace.tags %}<span class="chip">{{ tag }}</span>{% endfor %}
+    </div>
+    {% endif %}
+  </div>
+</section>
+
+<div class="grid-cols-2 mt-16">
+  <section class="card">
+    <div class="card-head"><h2>输入</h2><span class="hint">input</span></div>
+    <div class="card-body"><pre class="code">{{ trace.input|json }}</pre></div>
+  </section>
+  <section class="card">
+    <div class="card-head"><h2>输出</h2><span class="hint">output</span></div>
+    <div class="card-body"><pre class="code">{{ trace.output|json }}</pre></div>
+  </section>
+</div>
+
+<section class="card mt-16">
+  <div class="card-head">
+    <h2>Span 瀑布流</h2>
+    <span class="hint">{{ trace.spans|length }} spans · 横条长度 = 耗时占比</span>
+  </div>
+  {% if trace.waterfall %}
+  <div class="waterfall">
+    <div class="wf-head">
+      <span>Span</span><span>Timeline（相对 trace 开始）</span><span class="right">耗时</span>
+    </div>
+    {% for row in trace.waterfall %}
+    <details class="wf-row {% if row.span.status == 'error' %}is-error{% endif %}">
+      <summary>
+        <span class="wf-label" style="padding-left: {{ row.depth * 16 }}px">
+          <span class="kind kind-{{ row.span.kind }}">{{ row.span.kind }}</span>
+          <span class="name">{{ row.span.name }}</span>
+          {% if row.span.status == 'error' %}<span class="badge badge-fail">error</span>{% endif %}
+        </span>
+        <span class="wf-track">
+          <span class="wf-bar kind-{{ row.span.kind }} {% if row.span.status == 'error' %}is-error{% endif %}" style="margin-left: {{ row.offset_pct }}%; width: {{ row.width_pct }}%"></span>
+        </span>
+        <span class="wf-ms">{{ row.span.latency_ms|ms }}</span>
+      </summary>
+      <div class="wf-detail">
+        <div class="stat-row" style="margin: 12px 0">
+          <div class="item"><div class="k">Model</div><div class="v mono">{{ row.span.model or '—' }}</div></div>
+          <div class="item"><div class="k">Prompt tokens</div><div class="v">{{ row.span.prompt_tokens|num }}</div></div>
+          <div class="item"><div class="k">Completion tokens</div><div class="v">{{ row.span.completion_tokens|num }}</div></div>
+          <div class="item"><div class="k">Cost</div><div class="v">{{ row.span.cost_usd|usd }}</div></div>
+          <div class="item"><div class="k">Started</div><div class="v">{{ row.span.started_at|dt }}</div></div>
+        </div>
+        {% if row.span.error %}<div class="alert error" style="margin-bottom: 12px">{{ row.span.error }}</div>{% endif %}
+        <div class="grid-cols-2">
+          <div>
+            <p class="panel-label">Input</p>
+            <pre class="code">{{ row.span.input|json }}</pre>
+          </div>
+          <div>
+            <p class="panel-label">Output</p>
+            <pre class="code">{{ row.span.output|json }}</pre>
+          </div>
+        </div>
+        {% if row.span.attributes %}
+        <div style="margin-top: 12px">
+          <p class="panel-label">Attributes</p>
+          <pre class="code light">{{ row.span.attributes|json }}</pre>
+        </div>
+        {% endif %}
+      </div>
+    </details>
+    {% endfor %}
+  </div>
+  <div class="legend">
+    <span class="item"><span class="swatch" style="background:#8b5cf6"></span>llm</span>
+    <span class="item"><span class="swatch" style="background:#0d9488"></span>retriever</span>
+    <span class="item"><span class="swatch" style="background:#64748b"></span>agent / 其他</span>
+    <span class="item"><span class="swatch" style="background:#dc2626"></span>error span</span>
+  </div>
+  {% else %}
+  <div class="empty" style="padding: 34px">
+    <h3>这条 trace 没有 span</h3>
+    <p>SDK 会在 <code class="inline-code">with trace.span(...)</code> 退出时上报子 span。</p>
+  </div>
+  {% endif %}
+</section>
+{% endblock %}
