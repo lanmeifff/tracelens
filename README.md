@@ -109,6 +109,10 @@ docker compose exec tracelens tracelens demo seed
 
 > 上表数字由 `tracelens demo seed` 现场跑出，不是写死的常量；不同机器延迟会有波动，通过率与样本数稳定。
 
+![eval detail](docs/screenshot-eval.png)
+
+> 评测详情页：通过率、P95、成本、各指标通过率与失败用例的 expected / actual diff。
+
 **机制为什么是真的**：`MockProvider` 不是固定返回 JSON 的假模型，而是一个离线规则抽取器——它从渲染后的 prompt 中解析「是否包含 schema」「是否包含边界规则」：
 - v1 没有 schema → 输出自由文本 → `json_valid` / `json_fields` 失败；
 - v2 有 schema → 按「物流 > 质量 > 账号 > 退款」的关键词顺序抽取，12 条混合工单里退款优先的被判成物流/质量/账号；
@@ -152,6 +156,10 @@ tracer.flush()   # 进程退出前同步发送剩余数据（atexit 也会兜底
 - **批量与背压**：队列满时丢弃并计数（`dropped`），业务线程永不阻塞；上报失败指数退避重试 3 次，最终丢弃并计数。
 - **脱敏与截断**：上报前递归脱敏敏感字段，input/output 按 UTF-8 字节截断到 8KB。
 - **dry_run**：只打印不上报，本地调试无副作用。
+
+![trace detail](docs/screenshot-trace.png)
+
+> Trace 详情页：输入/输出、span 瀑布流与相对耗时；点开任意 span 可看模型、token、成本与错误。
 
 ### 2. 评测引擎：并发、超时、重试、聚合
 
